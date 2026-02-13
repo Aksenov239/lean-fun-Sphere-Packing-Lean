@@ -1790,7 +1790,7 @@ lemma volume_centersInHypercube_balls_ge (S : SpherePacking d) {ℓ : ℝ}
       have hdisjoint := ball_disjoint_inner_of_not_subset hℓ n c h
       have hmem : y ∈ ball c (S.separation / 2) ∩ innerHypercube ℓ (S.separation / 2) n := ⟨hy_ball, hy_inner⟩
       rw [hdisjoint] at hmem
-      exact Set.not_mem_empty y hmem
+      exact hmem
   -- Now show y ∈ ⋃ x ∈ centersInHypercube, ball x (sep/2)
   simp only [Set.mem_iUnion]
   exact ⟨c, hcIn, hy_ball⟩
@@ -2198,6 +2198,6 @@ lemma constant_le_periodicConstant (hd : 0 < d) :
         exact le_iSup_iff.mpr fun b a ↦ a P
 
 /-- The periodic sphere packing constant equals the sphere packing constant. -/
-theorem periodic_constant_eq_constant (hd : 0 < d) :
+theorem periodic_constant_eq_constant2 (hd : 0 < d) :
     PeriodicSpherePackingConstant d = SpherePackingConstant d :=
   le_antisymm periodicConstant_le_constant (constant_le_periodicConstant hd)
