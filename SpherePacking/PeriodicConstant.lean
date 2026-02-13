@@ -2287,28 +2287,84 @@ lemma exists_ell_inner_volume_ratio_close_to_one {r δ : ℝ} (hr : 0 < r) (hδ 
           _ = δ := by field_simp
       linarith [hbernoulli]
 
-/-- Combining the above: for ℓ > ℓ₀, the periodic packing density is at least
-localDensity(inner) × (1 - δ) where δ can be made arbitrarily small. -/
-lemma periodicPackingFromHypercube_density_ge_localDensity_inner (S : SpherePacking d)
+theorem volume_hypercube_eq_ofReal (ℓ : ℝ) (hℓ : 0 < ℓ) (n : Fin d → ℤ) : volume (hypercube (d := d) ℓ n) = ENNReal.ofReal (ℓ ^ d) := by
+  classical
+  -- Work in the function space via the measurable equivalence `EuclideanSpace.measurableEquiv`.
+  set S : Set (Fin d → ℝ) :=
+      Set.pi Set.univ (fun i : Fin d => Set.Ico ((n i : ℝ) * ℓ) (((n i : ℝ) + 1) * ℓ)) with hS
+  have hpre : hypercube (d := d) ℓ n = (EuclideanSpace.measurableEquiv (Fin d)) ⁻¹' S := by
+    ext x
+    -- `EuclideanSpace.measurableEquiv` is the identity on coordinates.
+    simp [hS, hypercube, EuclideanSpace.coe_measurableEquiv, Set.mem_Ico]
+
+  have hmp : MeasurePreserving (EuclideanSpace.measurableEquiv (Fin d)) :=
+    EuclideanSpace.volume_preserving_measurableEquiv (ι := Fin d)
+
+  calc
+    volume (hypercube (d := d) ℓ n) = volume ((EuclideanSpace.measurableEquiv (Fin d)) ⁻¹' S) := by
+      simpa [hpre]
+    _ = volume S := by
+      simpa using
+        (MeasureTheory.MeasurePreserving.measure_preimage_equiv
+          (μa := (volume : Measure (EuclideanSpace ℝ (Fin d))))
+          (μb := (volume : Measure (Fin d → ℝ))) hmp S)
+    _ = ∏ i : Fin d, ENNReal.ofReal ((((n i : ℝ) + 1) * ℓ) - ((n i : ℝ) * ℓ)) := by
+      -- compute volume in the function space
+      simpa [hS] using
+        (Real.volume_pi_Ico
+          (a := fun i : Fin d => (n i : ℝ) * ℓ)
+          (b := fun i : Fin d => ((n i : ℝ) + 1) * ℓ))
+    _ = ENNReal.ofReal (ℓ ^ d) := by
+      -- each edge has length `ℓ`
+      have hdiff : ∀ i : Fin d,
+          (((n i : ℝ) + 1) * ℓ) - ((n i : ℝ) * ℓ) = ℓ := by
+        intro i
+        ring
+      -- simplify the product and convert to `ofReal (ℓ ^ d)`
+      simp [hdiff, ENNReal.ofReal_pow (le_of_lt hℓ), Fin.prod_const]
+      
+
+theorem periodicPackingFromHypercube_density_ge_localDensity_inner (S : SpherePacking d)
     (ℓ : ℝ) (hℓ : 0 < ℓ) (n : Fin d → ℤ) (hd : 0 < d)
     (hℓ_large : 4 * (S.separation / 2) < ℓ) :
-    S.localDensity (innerHypercube ℓ (S.separation / 2) n) *
-      (volume (innerHypercube ℓ (S.separation / 2) n) / volume (hypercube ℓ n))
-      ≤ (periodicPackingFromHypercube S ℓ hℓ n hd).density := by
-  -- From localDensity_inner_le_centersInHypercube:
-  --   localDensity(inner) * vol(inner) ≤ |centersInHypercube| * vol(ball)
-  -- From periodicPackingFromHypercube_density_eq:
-  --   P.density = |centersInHypercube| * vol(ball) / ℓ^d
-  -- Also vol(hypercube) = ℓ^d
-  -- Combining: localDensity(inner) * vol(inner) / ℓ^d ≤ P.density
-  -- Which is: localDensity(inner) * vol(inner) / vol(hypercube) ≤ P.density
-  have hpos : 0 < ℓ := hℓ
-  have hsep_pos : 0 < S.separation / 2 := half_pos S.separation_pos
-  -- Use the two key lemmas
-  have h1 := localDensity_inner_le_centersInHypercube S hℓ_large n hd
-  have h2 := periodicPackingFromHypercube_density_eq S ℓ hℓ n hd
-  -- vol(hypercube) = ℓ^d
-  sorry
+    S.localDensity (innerHypercube (d := d) ℓ (S.separation / 2) n) *
+      (volume (innerHypercube (d := d) ℓ (S.separation / 2) n) / volume (hypercube (d := d) ℓ n))
+      ≤ (periodicPackingFromHypercube (d := d) S ℓ hℓ n hd).density := by
+  classical
+  set inner : Set (EuclideanSpace ℝ (Fin d)) :=
+    innerHypercube (d := d) ℓ (S.separation / 2) n
+  set cube : Set (EuclideanSpace ℝ (Fin d)) := hypercube (d := d) ℓ n
+  have hr : 0 < S.separation / 2 := half_pos S.separation_pos
+  have h1 :
+      S.localDensity inner * volume inner ≤
+        (S.centersInHypercube ℓ n).encard *
+          volume (ball (0 : EuclideanSpace ℝ (Fin d)) (S.separation / 2)) := by
+    -- lemma already has this statement
+    simpa [inner] using
+      (localDensity_inner_le_centersInHypercube (S := S) (ℓ := ℓ) (hℓ := hℓ_large)
+        (n := n) (hd := hd) (hr := hr))
+  have h2 :
+      (S.localDensity inner * volume inner) / volume cube ≤
+        ((S.centersInHypercube ℓ n).encard *
+            volume (ball (0 : EuclideanSpace ℝ (Fin d)) (S.separation / 2))) / volume cube :=
+    ENNReal.div_le_div_right h1 (volume cube)
+  -- Rewrite the goal into a form where we can apply the density formula.
+  calc
+    S.localDensity inner * (volume inner / volume cube)
+        = (S.localDensity inner * volume inner) / volume cube := by
+            simp [ENNReal.div_eq_inv_mul, mul_assoc, mul_left_comm, mul_comm]
+    _ ≤
+        ((S.centersInHypercube ℓ n).encard *
+            volume (ball (0 : EuclideanSpace ℝ (Fin d)) (S.separation / 2))) / volume cube := h2
+    _ = (periodicPackingFromHypercube (d := d) S ℓ hℓ n hd).density := by
+        -- rewrite the density formula and the volume of the hypercube
+        have hcube : volume cube = ENNReal.ofReal (ℓ ^ d) := by
+          simpa [cube] using (volume_hypercube_eq_ofReal (d := d) ℓ hℓ n)
+        -- use the density formula
+        simpa [hcube] using
+          (periodicPackingFromHypercube_density_eq (d := d) (S := S) (ℓ := ℓ) (hℓ := hℓ)
+            (n := n) (hd := hd)).symm
+
 
 /-- For a packing S with S.density > δ (where δ < ⊤), there exists arbitrarily large R
 with S.finiteDensity R > δ. This follows from the definition of density as limsup. -/
