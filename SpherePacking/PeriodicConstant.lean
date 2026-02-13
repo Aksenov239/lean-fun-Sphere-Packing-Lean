@@ -1914,26 +1914,292 @@ lemma periodicPackingFromHypercube_density_nonneg (S : SpherePacking d)
     (ℓ : ℝ) (hℓ : 0 < ℓ) (n : Fin d → ℤ) (hd : 0 < d) :
     0 ≤ (periodicPackingFromHypercube S ℓ hℓ n hd).density := zero_le _
 
-/-- The density of periodicPackingFromHypercube is at least
-|centersInHypercube| × vol(ball) / ℓ^d.
+theorem periodicPackingFromHypercube_centers_inter_hypercube (S : SpherePacking d) (ℓ : ℝ) (hℓ : 0 < ℓ) (n : Fin d → ℤ) (hd : 0 < d) :
+    (periodicPackingFromHypercube S ℓ hℓ n hd).centers ∩ hypercube ℓ n = S.centersInHypercube ℓ n := by
+  ext x
+  constructor
+  · intro hx
+    -- hx : x ∈ (periodicPackingFromHypercube S ℓ hℓ n hd).centers ∩ hypercube ℓ n
+    rcases hx with ⟨hxP, hxHn⟩
+    -- unfold centers of periodicPackingFromHypercube
+    simp [periodicPackingFromHypercube] at hxP
+    --
+    rcases hxP with ⟨m, y, hy, rfl⟩
+    -- now goal: translateByLattice ℓ n m y ∈ S.centersInHypercube ℓ n
+    --
+    -- show m = n using disjointness
+    have hr : 0 < S.separation / 2 := by
+      linarith [S.separation_pos]
+    have hy_ball : ball y (S.separation / 2) ⊆ hypercube ℓ n := hy.2
+    have hx_in_m : translateByLattice ℓ n m y ∈ hypercube ℓ m := by
+      -- use translated ball subset
+      have hball : ball (translateByLattice ℓ n m y) (S.separation / 2) ⊆ hypercube ℓ m :=
+        translateByLattice_ball_subset (ℓ := ℓ) (n := n) (m := m) (x := y) (r := S.separation / 2) hy_ball
+      -- center is in its own ball
+      have : translateByLattice ℓ n m y ∈ ball (translateByLattice ℓ n m y) (S.separation / 2) :=
+        Metric.mem_ball_self hr
+      exact hball this
+    -- x is in hypercube ℓ n by hxHn (after rfl)
+    have hx_in_n : translateByLattice ℓ n m y ∈ hypercube ℓ n := hxHn
+    -- deduce m = n
+    have hmn : m = n := by
+      by_contra hmn
+      have hdisj : Disjoint (hypercube ℓ m) (hypercube ℓ n) :=
+        hypercubes_pairwise_disjoint (d := d) hℓ hmn
+      exact (Set.disjoint_left.mp hdisj) hx_in_m hx_in_n
+    subst hmn
+    -- now translateByLattice ℓ n n y = y
+    -- so membership reduces to hy
+    simpa [translateByLattice] using hy
+  · intro hx
+    -- hx : x ∈ S.centersInHypercube ℓ n
+    -- show x ∈ centers of periodic packing and in hypercube
+    refine ⟨?_, ?_⟩
+    · -- membership in periodic centers
+      simp [periodicPackingFromHypercube]
+      refine ⟨n, x, hx, ?_⟩
+      -- show translateByLattice ℓ n n x = x
+      ext i
+      simp [translateByLattice]
+    · -- x ∈ hypercube ℓ n
+      have hr : 0 < S.separation / 2 := by linarith [S.separation_pos]
+      have : x ∈ ball x (S.separation / 2) := Metric.mem_ball_self hr
+      exact hx.2 this
 
-This is the key formula connecting the periodic packing density to the original packing.
-The proof requires showing:
-1. P.numReps = |centersInHypercube| (each center gives one orbit)
-2. vol(fundamentalDomain) = ℓ^d (from covolume_scaled_lattice)
-3. P.density = P.numReps × vol(ball) / vol(fundamentalDomain) (from density_eq) -/
-lemma periodicPackingFromHypercube_density_eq (S : SpherePacking d)
+theorem periodicPackingFromHypercube_covolume_eq (S : SpherePacking d) (ℓ : ℝ) (hℓ : 0 < ℓ) (n : Fin d → ℤ) (hd : 0 < d) :
+    ZLattice.covolume (periodicPackingFromHypercube S ℓ hℓ n hd).lattice = ℓ ^ d := by
+  simpa [periodicPackingFromHypercube] using covolume_scaled_lattice (d := d) (ℓ := ℓ) hℓ hd
+
+theorem periodicPackingFromHypercube_hypercube_unique_covers (ℓ : ℝ) (hℓ : 0 < ℓ) (n : Fin d → ℤ) :
+    ∀ x : EuclideanSpace ℝ (Fin d),
+      ∃! m : Fin d → ℤ, x ∈ hypercube ℓ m := by
+  intro x
+  simpa using mem_hypercube_unique (d := d) hℓ x
+
+theorem scaledBasisVector_sum_apply (ℓ : ℝ) (z : Fin d → ℤ) (j : Fin d) :
+    (∑ i : Fin d, z i • scaledBasisVector ℓ i : EuclideanSpace ℝ (Fin d)) j = (z j : ℝ) * ℓ := by
+  classical
+  -- Unfold to a pointwise statement and use that `Pi.single` is supported at one index.
+  simp [scaledBasisVector, Finset.sum_apply, Pi.single_apply, Finset.sum_ite_eq', mul_assoc]
+
+theorem periodicPackingFromHypercube_lattice_coord (S : SpherePacking d) (ℓ : ℝ) (hℓ : 0 < ℓ) (n : Fin d → ℤ) (hd : 0 < d)
+    (g : (periodicPackingFromHypercube S ℓ hℓ n hd).lattice) :
+    ∃ z : Fin d → ℤ, ∀ i : Fin d, (g : EuclideanSpace ℝ (Fin d)) i = (z i : ℝ) * ℓ := by
+  classical
+  have hg_mem : (g : EuclideanSpace ℝ (Fin d)) ∈
+      Submodule.span ℤ (Set.range (scaledBasisVector ℓ : Fin d → EuclideanSpace ℝ (Fin d))) := by
+    simpa [periodicPackingFromHypercube] using g.property
+  rcases
+      (Submodule.mem_span_range_iff_exists_fun
+            (R := ℤ)
+            (v := (scaledBasisVector ℓ : Fin d → EuclideanSpace ℝ (Fin d)))
+            (x := (g : EuclideanSpace ℝ (Fin d)))).1
+        hg_mem with
+    ⟨z, hz⟩
+  refine ⟨z, ?_⟩
+  intro j
+  have hzj := congrArg (fun x : EuclideanSpace ℝ (Fin d) => x j) hz
+  simpa [scaledBasisVector_sum_apply] using hzj.symm
+
+theorem periodicPackingFromHypercube_lattice_unique_covers_hypercube (S : SpherePacking d) (ℓ : ℝ) (hℓ : 0 < ℓ) (n : Fin d → ℤ) (hd : 0 < d) :
+    ∀ x : EuclideanSpace ℝ (Fin d),
+      ∃! g : (periodicPackingFromHypercube S ℓ hℓ n hd).lattice,
+        g +ᵥ x ∈ hypercube ℓ n := by
+  classical
+  intro x
+
+  -- Let `m` be the unique hypercube index containing `x`.
+  obtain ⟨m, hm, hm_unique⟩ :=
+    periodicPackingFromHypercube_hypercube_unique_covers (d := d) ℓ hℓ n x
+
+  -- Translation vector sending the hypercube `m` to the target hypercube `n`.
+  let z : Fin d → ℤ := fun i => n i - m i
+  let v : EuclideanSpace ℝ (Fin d) := ∑ i : Fin d, z i • scaledBasisVector ℓ i
+
+  have hv : v ∈ (periodicPackingFromHypercube S ℓ hℓ n hd).lattice := by
+    -- The lattice is the ℤ-span of the scaled basis vectors.
+    change v ∈ Submodule.span ℤ
+      (Set.range (scaledBasisVector ℓ : Fin d → EuclideanSpace ℝ (Fin d)))
+    classical
+    -- `v` is a finite ℤ-linear combination of the generators.
+    simpa [v] using
+      (Submodule.sum_smul_mem
+        (p := Submodule.span ℤ
+          (Set.range (scaledBasisVector ℓ : Fin d → EuclideanSpace ℝ (Fin d))))
+        (t := (Finset.univ : Finset (Fin d))) (r := z)
+        (f := fun i : Fin d => scaledBasisVector ℓ i)
+        (by
+          intro i hi
+          exact Submodule.subset_span ⟨i, rfl⟩))
+
+  let g : (periodicPackingFromHypercube S ℓ hℓ n hd).lattice := ⟨v, hv⟩
+
+  have hg_mem : g +ᵥ x ∈ hypercube ℓ n := by
+    -- Show `g +ᵥ x` lands in the target hypercube coordinatewise.
+    simp only [hypercube, Set.mem_setOf_eq]
+    intro i
+    have hm_i : (m i : ℝ) * ℓ ≤ x i ∧ x i < ((m i : ℝ) + 1) * ℓ := by
+      simpa [hypercube, Set.mem_setOf_eq] using (hm i)
+
+    have hg_i : (g : EuclideanSpace ℝ (Fin d)) i = (z i : ℝ) * ℓ := by
+      simpa [g, v] using (scaledBasisVector_sum_apply (d := d) ℓ z i)
+
+    -- Rewrite the coordinate of the translate.
+    have h_vadd : (g +ᵥ x) i = (g : EuclideanSpace ℝ (Fin d)) i + x i := by
+      -- the action is translation
+      simp [Submodule.vadd_def, vadd_eq_add]
+
+    rw [h_vadd, hg_i]
+    constructor
+    · -- lower bound
+      have hnm : (n i : ℝ) * ℓ = (z i : ℝ) * ℓ + (m i : ℝ) * ℓ := by
+        -- unfold z and use arithmetic on casts
+        simp [z, Int.cast_sub, sub_eq_add_neg, add_assoc, add_left_comm, add_comm]
+        ring
+      -- add `(z i : ℝ) * ℓ` to the inequality for `x i`
+      have := add_le_add_left hm_i.1 ((z i : ℝ) * ℓ)
+      -- rewrite and finish
+      linarith [this, hnm]
+    · -- upper bound
+      have hnm : ((n i : ℝ) + 1) * ℓ = (z i : ℝ) * ℓ + ((m i : ℝ) + 1) * ℓ := by
+        simp [z, Int.cast_sub, sub_eq_add_neg, add_assoc, add_left_comm, add_comm]
+        ring
+      have := add_lt_add_left hm_i.2 ((z i : ℝ) * ℓ)
+      linarith [this, hnm]
+
+  refine ⟨g, hg_mem, ?_⟩
+  intro g' hg'
+
+  -- Uniqueness: if two lattice translates land in the same hypercube, they must coincide.
+  have hg'_all : ∀ i : Fin d,
+      (n i : ℝ) * ℓ ≤ (g' +ᵥ x) i ∧ (g' +ᵥ x) i < ((n i : ℝ) + 1) * ℓ := by
+    simpa [hypercube, Set.mem_setOf_eq] using hg'
+  have hg_all : ∀ i : Fin d,
+      (n i : ℝ) * ℓ ≤ (g +ᵥ x) i ∧ (g +ᵥ x) i < ((n i : ℝ) + 1) * ℓ := by
+    simpa [hypercube, Set.mem_setOf_eq] using hg_mem
+
+  let w : (periodicPackingFromHypercube S ℓ hℓ n hd).lattice := g' - g
+
+  have hw_bound : ∀ i : Fin d, |(w : EuclideanSpace ℝ (Fin d)) i| < ℓ := by
+    intro i
+    have hy1 := hg'_all i
+    have hy2 := hg_all i
+    -- rewrite `w` as a difference of the two translated points
+    have hw_eq : (w : EuclideanSpace ℝ (Fin d)) i = (g' +ᵥ x) i - (g +ᵥ x) i := by
+      -- both sides simplify to `g' i - g i`
+      simp [w, Submodule.vadd_def, vadd_eq_add, sub_eq_add_neg, add_assoc, add_left_comm, add_comm]
+    -- turn into a pair of inequalities
+    rw [hw_eq, abs_lt]
+    constructor
+    · -- lower bound: -(ℓ) < (g' +ᵥ x) i - (g +ᵥ x) i
+      -- use `hy1.1` and `hy2.2`
+      have : (n i : ℝ) * ℓ - ((n i : ℝ) + 1) * ℓ < (g' +ᵥ x) i - (g +ᵥ x) i := by
+        linarith [hy1.1, hy2.2]
+      -- simplify the left-hand side
+      have hdiff : (n i : ℝ) * ℓ - ((n i : ℝ) + 1) * ℓ = -ℓ := by ring
+      simpa [hdiff] using this
+    · -- upper bound: (g' +ᵥ x) i - (g +ᵥ x) i < ℓ
+      have : (g' +ᵥ x) i - (g +ᵥ x) i < ((n i : ℝ) + 1) * ℓ - (n i : ℝ) * ℓ := by
+        linarith [hy1.2, hy2.1]
+      have hdiff : ((n i : ℝ) + 1) * ℓ - (n i : ℝ) * ℓ = ℓ := by ring
+      simpa [hdiff] using this
+
+  -- Extract integer coordinates of `w`.
+  obtain ⟨zw, hzw⟩ :=
+    periodicPackingFromHypercube_lattice_coord (d := d) (S := S) (ℓ := ℓ) (hℓ := hℓ) (n := n)
+      (hd := hd) w
+
+  have hzw0 : ∀ i : Fin d, zw i = 0 := by
+    intro i
+    have hw : |(w : EuclideanSpace ℝ (Fin d)) i| < ℓ := hw_bound i
+    have hw' : |(zw i : ℝ) * ℓ| < ℓ := by
+      -- rewrite using the coordinate formula
+      simpa [hzw i] using hw
+    -- divide by `ℓ` to get `|zw i| < 1` (as an integer)
+    have hzw_real : |(zw i : ℝ)| < (1 : ℝ) := by
+      have hℓ' : (0 : ℝ) < ℓ := hℓ
+      have : |(zw i : ℝ)| * ℓ < (1 : ℝ) * ℓ := by
+        -- rewrite `|zw i * ℓ|` as `|zw i| * ℓ`
+        simpa [abs_mul, abs_of_pos hℓ', mul_assoc] using hw'
+      -- cancel the positive factor ℓ
+      exact (mul_lt_mul_iff_of_pos_right hℓ').1 (by simpa [mul_one] using this)
+    have hzw_int : |zw i| < 1 := by
+      exact_mod_cast hzw_real
+    exact (Int.abs_lt_one_iff.mp hzw_int)
+
+  -- Conclude `w = 0`, hence `g' = g`.
+  have hw0 : w = 0 := by
+    ext i
+    -- in the ambient space, the coordinate is `(zw i) * ℓ = 0`
+    have : (w : EuclideanSpace ℝ (Fin d)) i = (zw i : ℝ) * ℓ := hzw i
+    simp [this, hzw0 i]
+
+  -- `g' - g = 0` implies `g' = g`.
+  have : g' - g = 0 := by
+    simpa [w] using hw0
+  exact sub_eq_zero.mp this
+
+theorem periodicPackingFromHypercube_numReps_eq_centersInHypercube_encard (S : SpherePacking d) (ℓ : ℝ) (hℓ : 0 < ℓ) (n : Fin d → ℤ) (hd : 0 < d) :
+    (S.centersInHypercube ℓ n).encard = (periodicPackingFromHypercube S ℓ hℓ n hd).numReps := by
+  classical
+  let P : PeriodicSpherePacking d := periodicPackingFromHypercube S ℓ hℓ n hd
+  have h_centers : P.centers ∩ hypercube ℓ n = S.centersInHypercube ℓ n := by
+    simpa [P] using
+      periodicPackingFromHypercube_centers_inter_hypercube (S := S) (ℓ := ℓ) (hℓ := hℓ) (n := n)
+        hd
+  have hD_isBounded : Bornology.IsBounded (hypercube ℓ n) :=
+    hypercube_isBounded (d := d) (ℓ := ℓ) hℓ n
+  have hD_unique :
+      ∀ x : EuclideanSpace ℝ (Fin d), ∃! g : P.lattice, g +ᵥ x ∈ hypercube ℓ n := by
+    simpa [P] using
+      periodicPackingFromHypercube_lattice_unique_covers_hypercube (S := S) (ℓ := ℓ) (hℓ := hℓ)
+        (n := n) hd
+  have h_encard : (P.centers ∩ hypercube ℓ n).encard = P.numReps :=
+    PeriodicSpherePacking.encard_centers_inter_isFundamentalDomain (S := P) (D := hypercube ℓ n)
+      hD_isBounded hD_unique hd
+  have : (S.centersInHypercube ℓ n).encard = P.numReps := by
+    simpa [h_centers] using h_encard
+  simpa [P] using this
+
+theorem periodicPackingFromHypercube_density_eq (S : SpherePacking d)
     (ℓ : ℝ) (hℓ : 0 < ℓ) (n : Fin d → ℤ) (hd : 0 < d) :
     (periodicPackingFromHypercube S ℓ hℓ n hd).density =
       (S.centersInHypercube ℓ n).encard *
         volume (ball (0 : EuclideanSpace ℝ (Fin d)) (S.separation / 2)) /
         ENNReal.ofReal (ℓ ^ d) := by
-  -- This requires:
-  -- 1. A basis for the lattice of periodicPackingFromHypercube
-  -- 2. Showing numReps = |centersInHypercube|
-  -- 3. Showing vol(fundamentalDomain) = ℓ^d
-  -- The proof is technical but follows from the construction.
-  sorry
+  classical
+  have hsep : (periodicPackingFromHypercube S ℓ hℓ n hd).separation = S.separation := by
+    simp [periodicPackingFromHypercube]
+  have hnum : (↑(periodicPackingFromHypercube S ℓ hℓ n hd).numReps : ENat) =
+      (S.centersInHypercube ℓ n).encard := by
+    -- `encard = numReps` is the axiom, so we use the symmetric direction
+    simpa using
+      (periodicPackingFromHypercube_numReps_eq_centersInHypercube_encard (S := S) (ℓ := ℓ) (hℓ := hℓ)
+        (n := n) (hd := hd)).symm
+  have hcov : ZLattice.covolume (periodicPackingFromHypercube S ℓ hℓ n hd).lattice volume = ℓ ^ d := by
+    simpa using
+      (periodicPackingFromHypercube_covolume_eq (S := S) (ℓ := ℓ) (hℓ := hℓ) (n := n) (hd := hd))
+
+  have hdens :=
+    (PeriodicSpherePacking.density_eq' (periodicPackingFromHypercube S ℓ hℓ n hd) hd)
+
+  -- Rewrite the general density formula using the hypercube-specific identities.
+  -- We work inside `hdens` and then `simpa`.
+  --
+  -- First rewrite the number of representatives and separation/covolume.
+  -- The denominator is then converted to `ENNReal.ofReal`.
+  --
+  -- (Note: we avoid simplifying away the coercion to `ENat` before rewriting with `hnum`.)
+  have hdens' := hdens
+  -- rewrite `numReps` via `encard`
+  rw [hnum] at hdens'
+  -- rewrite `separation`
+  rw [hsep] at hdens'
+  -- rewrite `covolume`
+  rw [hcov] at hdens'
+  -- convert `Real.toNNReal` to `ENNReal.ofReal`
+  simpa [ENNReal.ofNNReal_toNNReal] using hdens'
+
 
 /-- Key inequality: vol(S.balls ∩ innerHypercube) ≤ |centersInHypercube| × vol(ball).
 This is volume_centersInHypercube_balls_ge restated. -/
