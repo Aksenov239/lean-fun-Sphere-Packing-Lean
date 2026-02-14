@@ -2392,75 +2392,642 @@ lemma exists_large_R_finiteDensity_gt {S : SpherePacking d} {δ : ℝ≥0∞}
   · simp only [Set.mem_setOf_eq, not_le] at ha
     exact ha.2
 
-/-- For any sphere packing S with upper density Δ and any ε > 0,
+open scoped ENNReal in
+theorem exists_hypercube_localDensity_ge_density_sub {d : ℕ} (S : SpherePacking d) (hd : 0 < d)
+    {ℓ : ℝ} (hℓ : 0 < ℓ)
+    {ε : ENNReal} (hε : 0 < ε) (hε' : ε ≠ ⊤) (hεS : ε < S.density) :
+    ∃ n : Fin d → ℤ, S.localDensity (hypercube (d := d) ℓ n) ≥ S.density - ε := by
+  classical
+  have hε0 : (ε : ℝ≥0∞) ≠ 0 := ne_of_gt hε
+  let ε2 : ENNReal := ε / 2
+  have hε2pos : 0 < ε2 := by
+    simpa [ε2] using ENNReal.half_pos hε0
+  have hε2ne_top : ε2 ≠ ⊤ := by
+    intro htop
+    have := (ENNReal.div_eq_top).1 htop
+    rcases this with ⟨_h0, hden0⟩ | ⟨ht, _hden⟩
+    · norm_num at hden0
+    · exact hε' ht
+  have hε2_le : ε2 ≤ ε := by
+    simpa [ε2] using (ENNReal.half_le_self (a := ε))
+  have hε2_lt_density : ε2 < S.density := lt_of_le_of_lt hε2_le hεS
+  have hε2real_pos : 0 < ε2.toReal := by
+    have hlt_top : ε2 < ∞ := by
+      simpa [lt_top_iff_ne_top] using hε2ne_top
+    exact (ENNReal.toReal_pos_iff).2 ⟨hε2pos, hlt_top⟩
 
-there exists a periodic packing with density at least Δ - ε. -/
-lemma exists_periodic_packing_density_approx (S : SpherePacking d) (hd : 0 < d) (ε : ℝ≥0∞)
+  obtain ⟨R0, _hR0pos, hR0⟩ :=
+    exists_R₀_boundary_ratio_small (d := d) (ε := ε2.toReal) (ℓ := ℓ) hε2real_pos hℓ hd
+
+  have hdens_ne_top : S.density ≠ ⊤ := by
+    have hle1 : S.density ≤ 1 := SpherePacking.density_le_one S
+    exact ne_of_lt (lt_of_le_of_lt hle1 (by simpa using (ENNReal.one_lt_top)))
+
+  have hdens_pos : 0 < S.density := lt_trans hε2pos hε2_lt_density
+
+  have hδ_lt : S.density - ε2 < S.density := by
+    have hε2ne0 : ε2 ≠ 0 := ne_of_gt hε2pos
+    exact ENNReal.sub_lt_self hdens_ne_top (ne_of_gt hdens_pos) hε2ne0
+
+  have hδ_ne_top : S.density - ε2 ≠ ⊤ := ENNReal.sub_ne_top hdens_ne_top
+
+  let c : ℝ := Real.sqrt d * ℓ
+  let R0' : ℝ := max R0 (c + 1)
+
+  obtain ⟨R, hR_gt, hfin_gt⟩ :=
+    exists_large_R_finiteDensity_gt (S := S) (δ := S.density - ε2) hδ_lt hδ_ne_top R0'
+
+  -- union of hypercubes inside ball 0 R
+  let U : Set (EuclideanSpace ℝ (Fin d)) :=
+    ⋃ n ∈ hypercubesInBall (d := d) ℓ R, hypercube (d := d) ℓ n
+
+  have hΔpos : 0 < S.density - ε := by
+    exact tsub_pos_of_lt hεS
+
+  have hUdens : S.localDensity U ≥ S.density - ε := by
+    haveI : Nonempty (Fin d) := Fin.pos_iff_nonempty.mp hd
+
+    have hR0_lt : R0 < R := lt_of_le_of_lt (le_max_left _ _) hR_gt
+    have hc1_lt : c + 1 < R := lt_of_le_of_lt (le_max_right _ _) hR_gt
+    have hRpos : 0 < R := lt_trans (by positivity : (0 : ℝ) < c + 1) hc1_lt
+    have hRmc_pos : 0 < R - c := by linarith [hc1_lt]
+
+    have hR_nonneg : 0 ≤ R := le_of_lt hRpos
+    have hRmc_nonneg : 0 ≤ R - c := le_of_lt hRmc_pos
+    have hc_nonneg : 0 ≤ c := by
+      unfold c
+      positivity
+
+    have hpow_ratio : ((R + c) ^ d - (R - c) ^ d) / R ^ d < ε2.toReal := by
+      simpa [c] using (hR0 R hR0_lt)
+
+    let shell : Set (EuclideanSpace ℝ (Fin d)) :=
+      Set.diff (ball (0 : EuclideanSpace ℝ (Fin d)) (R + c))
+        (ball (0 : EuclideanSpace ℝ (Fin d)) (R - c))
+
+    have hshell_ratio_lt :
+        volume shell / volume (ball (0 : EuclideanSpace ℝ (Fin d)) R) < ε2 := by
+      -- constant from volume_ball formula
+      let K : ENNReal := ENNReal.ofReal (Real.sqrt Real.pi ^ d / Real.Gamma ((d : ℝ) / 2 + 1))
+      have hK_ne_top : K ≠ ⊤ := by
+        simp [K]
+      have hK_pos : 0 < K := by
+        have hvol1_pos : 0 < volume (ball (0 : EuclideanSpace ℝ (Fin d)) (1 : ℝ)) :=
+          volume_ball_pos (x := (0 : EuclideanSpace ℝ (Fin d))) (r := (1 : ℝ)) (by norm_num)
+        simpa [volume_ball, K, Fintype.card_fin] using hvol1_pos
+      have hK_ne_zero : K ≠ 0 := ne_of_gt hK_pos
+
+      have hvol_ball (t : ℝ) :
+          volume (ball (0 : EuclideanSpace ℝ (Fin d)) t) = (ENNReal.ofReal t) ^ d * K := by
+        simp [volume_ball, K, Fintype.card_fin]
+
+      have hshell_vol : volume shell =
+          volume (ball (0 : EuclideanSpace ℝ (Fin d)) (R + c)) -
+            volume (ball (0 : EuclideanSpace ℝ (Fin d)) (R - c)) := by
+        have hsub : ball (0 : EuclideanSpace ℝ (Fin d)) (R - c) ⊆
+            ball (0 : EuclideanSpace ℝ (Fin d)) (R + c) := by
+          apply ball_subset_ball
+          linarith
+        have hnull : NullMeasurableSet (ball (0 : EuclideanSpace ℝ (Fin d)) (R - c)) volume :=
+          (measurableSet_ball.nullMeasurableSet)
+        have hfin : volume (ball (0 : EuclideanSpace ℝ (Fin d)) (R - c)) ≠ ⊤ :=
+          (volume_ball_lt_top (x := (0 : EuclideanSpace ℝ (Fin d))) (r := R - c)).ne
+        simpa [shell] using (MeasureTheory.measure_diff (μ := volume) hsub hnull hfin)
+
+      have hshell_ratio_eq :
+          volume shell / volume (ball (0 : EuclideanSpace ℝ (Fin d)) R)
+            = ENNReal.ofReal (((R + c) ^ d - (R - c) ^ d) / R ^ d) := by
+        rw [hshell_vol, hvol_ball (R + c), hvol_ball (R - c), hvol_ball R]
+        -- factor K out of subtraction
+        have hsubmul :
+            ((ENNReal.ofReal (R + c)) ^ d - (ENNReal.ofReal (R - c)) ^ d) * K =
+              (ENNReal.ofReal (R + c)) ^ d * K - (ENNReal.ofReal (R - c)) ^ d * K := by
+          refine ENNReal.sub_mul (a := (ENNReal.ofReal (R + c)) ^ d)
+            (b := (ENNReal.ofReal (R - c)) ^ d) (c := K) ?_
+          intro _ _
+          exact hK_ne_top
+        rw [← hsubmul]
+        rw [ENNReal.mul_div_mul_right
+          (a := (ENNReal.ofReal (R + c)) ^ d - (ENNReal.ofReal (R - c)) ^ d)
+          (b := (ENNReal.ofReal R) ^ d) (c := K) hK_ne_zero (by simpa using hK_ne_top)]
+        -- rewrite powers
+        have hpow1 : (ENNReal.ofReal (R + c)) ^ d = ENNReal.ofReal ((R + c) ^ d) :=
+          (ENNReal.ofReal_pow (n := d) (by linarith [hR_nonneg, hc_nonneg])).symm
+        have hpow2 : (ENNReal.ofReal (R - c)) ^ d = ENNReal.ofReal ((R - c) ^ d) :=
+          (ENNReal.ofReal_pow (n := d) hRmc_nonneg).symm
+        have hpowR : (ENNReal.ofReal R) ^ d = ENNReal.ofReal (R ^ d) :=
+          (ENNReal.ofReal_pow (n := d) hR_nonneg).symm
+        rw [hpow1, hpow2, hpowR]
+        -- combine numerator using ofReal_sub
+        have hnum :
+            ENNReal.ofReal ((R + c) ^ d) - ENNReal.ofReal ((R - c) ^ d)
+              = ENNReal.ofReal ((R + c) ^ d - (R - c) ^ d) := by
+          simpa using
+            (ENNReal.ofReal_sub ((R + c) ^ d) (q := (R - c) ^ d) (pow_nonneg hRmc_nonneg d)).symm
+        rw [hnum]
+        have hRpow_pos : 0 < R ^ d := pow_pos hRpos d
+        simpa [div_eq_mul_inv] using
+          (ENNReal.ofReal_div_of_pos (x := ((R + c) ^ d - (R - c) ^ d)) (y := R ^ d) hRpow_pos).symm
+
+      have hnonneg : 0 ≤ ((R + c) ^ d - (R - c) ^ d) / R ^ d := by
+        have hden : 0 < R ^ d := pow_pos hRpos d
+        have hle : R - c ≤ R + c := by linarith
+        have hpow_le : (R - c) ^ d ≤ (R + c) ^ d :=
+          pow_le_pow_left₀ hRmc_nonneg hle d
+        have hnum_nonneg : 0 ≤ (R + c) ^ d - (R - c) ^ d := by linarith
+        exact div_nonneg hnum_nonneg (le_of_lt hden)
+
+      rw [hshell_ratio_eq]
+      have hlt :
+          ENNReal.ofReal (((R + c) ^ d - (R - c) ^ d) / R ^ d) < ENNReal.ofReal (ε2.toReal) := by
+        exact (ENNReal.ofReal_lt_ofReal_iff_of_nonneg hnonneg).2 hpow_ratio
+      simpa [ENNReal.ofReal_toReal hε2ne_top] using hlt
+
+    have hshell_ratio_le :
+        volume shell / volume (ball (0 : EuclideanSpace ℝ (Fin d)) R) ≤ ε2 :=
+      le_of_lt hshell_ratio_lt
+
+    -- U subset ball 0 R
+    have hU_subset_ball : U ⊆ ball (0 : EuclideanSpace ℝ (Fin d)) R := by
+      intro x hx
+      simp [U] at hx
+      rcases hx with ⟨n, hn, hx⟩
+      exact hn hx
+
+    have hvolU_le : volume U ≤ volume (ball (0 : EuclideanSpace ℝ (Fin d)) R) :=
+      measure_mono hU_subset_ball
+
+    -- inner ball covered by U (use ball_subset_union_hypercubes at radius R - c)
+    have hinner : ball (0 : EuclideanSpace ℝ (Fin d)) (R - c) ⊆ U := by
+      have h := ball_subset_union_hypercubes (d := d) (ℓ := ℓ) (R := R - c) hℓ
+      have hR' : (R - c) + Real.sqrt d * ℓ = R := by
+        simp [c]
+      simpa [U, hR'] using h
+
+    -- boundary region is in shell
+    have hdiff_subset_shell : Set.diff (ball (0 : EuclideanSpace ℝ (Fin d)) R) U ⊆ shell := by
+      intro x hx
+      rcases hx with ⟨hxR, hxU⟩
+      refine ⟨?_, ?_⟩
+      ·
+        have hsub : ball (0 : EuclideanSpace ℝ (Fin d)) R ⊆
+            ball (0 : EuclideanSpace ℝ (Fin d)) (R + c) := by
+          apply ball_subset_ball
+          linarith
+        exact hsub hxR
+      ·
+        intro hxInner
+        apply hxU
+        exact hinner hxInner
+
+    have hvol_diff_le :
+        volume (Set.diff (ball (0 : EuclideanSpace ℝ (Fin d)) R) U) ≤ volume shell :=
+      measure_mono hdiff_subset_shell
+
+    have hdiff_ratio_le :
+        volume (Set.diff (ball (0 : EuclideanSpace ℝ (Fin d)) R) U)
+            / volume (ball (0 : EuclideanSpace ℝ (Fin d)) R) ≤ ε2 := by
+      have h1 :
+          volume (Set.diff (ball (0 : EuclideanSpace ℝ (Fin d)) R) U)
+              / volume (ball (0 : EuclideanSpace ℝ (Fin d)) R)
+            ≤ volume shell / volume (ball (0 : EuclideanSpace ℝ (Fin d)) R) :=
+        ENNReal.div_le_div_right hvol_diff_le (volume (ball (0 : EuclideanSpace ℝ (Fin d)) R))
+      exact le_trans h1 hshell_ratio_le
+
+    -- finiteDensity R ≤ localDensity U + ε2
+    have hballs_ball_le :
+        volume (S.balls ∩ ball (0 : EuclideanSpace ℝ (Fin d)) R)
+          ≤ volume (S.balls ∩ U) + volume (Set.diff (ball (0 : EuclideanSpace ℝ (Fin d)) R) U) := by
+      have hsubset :
+          S.balls ∩ ball (0 : EuclideanSpace ℝ (Fin d)) R ⊆
+            (S.balls ∩ U) ∪ (Set.diff (ball (0 : EuclideanSpace ℝ (Fin d)) R) U) := by
+        intro x hx
+        rcases hx with ⟨hxBalls, hxBall⟩
+        by_cases hxU : x ∈ U
+        · exact Or.inl ⟨hxBalls, hxU⟩
+        · exact Or.inr ⟨hxBall, hxU⟩
+      have h1 :
+          volume (S.balls ∩ ball (0 : EuclideanSpace ℝ (Fin d)) R)
+            ≤ volume ((S.balls ∩ U) ∪ (Set.diff (ball (0 : EuclideanSpace ℝ (Fin d)) R) U)) :=
+        measure_mono hsubset
+      have h2 :
+          volume ((S.balls ∩ U) ∪ (Set.diff (ball (0 : EuclideanSpace ℝ (Fin d)) R) U))
+            ≤ volume (S.balls ∩ U) + volume (Set.diff (ball (0 : EuclideanSpace ℝ (Fin d)) R) U) :=
+        MeasureTheory.measure_union_le (μ := volume) (S.balls ∩ U)
+          (Set.diff (ball (0 : EuclideanSpace ℝ (Fin d)) R) U)
+      exact le_trans h1 h2
+
+    have hfd_le :
+        S.finiteDensity R ≤
+          volume (S.balls ∩ U) / volume (ball (0 : EuclideanSpace ℝ (Fin d)) R)
+            +
+            volume (Set.diff (ball (0 : EuclideanSpace ℝ (Fin d)) R) U)
+                / volume (ball (0 : EuclideanSpace ℝ (Fin d)) R) := by
+      have hdiv :=
+        ENNReal.div_le_div_right hballs_ball_le (volume (ball (0 : EuclideanSpace ℝ (Fin d)) R))
+      simpa [SpherePacking.finiteDensity, div_eq_mul_inv, add_mul, add_assoc, add_comm,
+        add_left_comm] using hdiv
+
+    have hball_div_le_LD :
+        volume (S.balls ∩ U) / volume (ball (0 : EuclideanSpace ℝ (Fin d)) R) ≤ S.localDensity U := by
+      unfold SpherePacking.localDensity
+      exact ENNReal.div_le_div_left hvolU_le (volume (S.balls ∩ U))
+
+    have hsum_le :
+        volume (S.balls ∩ U) / volume (ball (0 : EuclideanSpace ℝ (Fin d)) R)
+            +
+            volume (Set.diff (ball (0 : EuclideanSpace ℝ (Fin d)) R) U)
+                / volume (ball (0 : EuclideanSpace ℝ (Fin d)) R)
+          ≤ S.localDensity U + ε2 := by
+      have h1 :
+          volume (S.balls ∩ U) / volume (ball (0 : EuclideanSpace ℝ (Fin d)) R)
+            ≤ S.localDensity U := hball_div_le_LD
+      have h2 :
+          volume (Set.diff (ball (0 : EuclideanSpace ℝ (Fin d)) R) U)
+              / volume (ball (0 : EuclideanSpace ℝ (Fin d)) R) ≤ ε2 := hdiff_ratio_le
+      exact add_le_add h1 h2
+
+    have hfd_le_LD : S.finiteDensity R ≤ S.localDensity U + ε2 :=
+      le_trans hfd_le hsum_le
+
+    have hLD_ge_fd : S.localDensity U ≥ S.finiteDensity R - ε2 := by
+      have : S.finiteDensity R ≤ ε2 + S.localDensity U := by
+        simpa [add_comm, add_left_comm, add_assoc] using hfd_le_LD
+      exact (tsub_le_iff_left).2 this
+
+    have hfin_ge : S.density - ε2 ≤ S.finiteDensity R := le_of_lt hfin_gt
+    have hfin_ge' : (S.density - ε2) - ε2 ≤ S.finiteDensity R - ε2 :=
+      tsub_le_tsub_right hfin_ge ε2
+
+    have hLD_ge_density : S.localDensity U ≥ (S.density - ε2) - ε2 :=
+      le_trans hfin_ge' hLD_ge_fd
+
+    have hε2_add : ε2 + ε2 = ε := by
+      simpa [ε2] using (ENNReal.add_halves ε)
+    simpa [tsub_tsub, hε2_add] using hLD_ge_density
+
+  -- apply pigeonhole on finite family of hypercubes
+  have hcubes : (hypercubesInBall (d := d) ℓ R).Finite :=
+    hypercubesInBall_finite (d := d) (ℓ := ℓ) (R := R) hℓ
+
+  rcases exists_hypercube_high_density (d := d) S (ℓ := ℓ) (R := R) (Δ := S.density - ε)
+      (by simpa [U] using hUdens) hΔpos hcubes hℓ with ⟨n, _hn, hnΔ⟩
+  exact ⟨n, hnΔ⟩
+
+
+open scoped ENNReal in
+theorem localDensity_hypercube_le_periodicPackingFromHypercube_density_add {d : ℕ} (S : SpherePacking d) (hd : 0 < d)
+    {ℓ : ℝ} (hℓ : 0 < ℓ) (n : Fin d → ℤ)
+    (hℓ_large : 4 * (S.separation / 2) < ℓ) :
+    S.localDensity (hypercube (d := d) ℓ n)
+      ≤ (periodicPackingFromHypercube (d := d) S ℓ hℓ n hd).density
+        + volume (hypercube (d := d) ℓ n \ innerHypercube (d := d) ℓ (S.separation / 2) n)
+            / volume (hypercube (d := d) ℓ n) := by
+  classical
+  -- abbreviations
+  set cube : Set (EuclideanSpace ℝ (Fin d)) := hypercube (d := d) ℓ n
+  set inner : Set (EuclideanSpace ℝ (Fin d)) :=
+    innerHypercube (d := d) ℓ (S.separation / 2) n
+  set P : PeriodicSpherePacking d := periodicPackingFromHypercube (d := d) S ℓ hℓ n hd
+  have hr : 0 < (S.separation / 2 : ℝ) := half_pos S.separation_pos
+  have hr' : 0 ≤ (S.separation / 2 : ℝ) := hr.le
+
+  -- inner ⊆ cube
+  have hinner_sub : inner ⊆ cube := by
+    intro x hx
+    simp only [inner, cube, innerHypercube, hypercube, Set.mem_setOf_eq] at hx ⊢
+    intro i
+    have hxi := hx i
+    constructor
+    · have : (n i : ℝ) * ℓ ≤ (n i : ℝ) * ℓ + 2 * (S.separation / 2) := by
+        have : 0 ≤ 2 * (S.separation / 2 : ℝ) := by
+          exact mul_nonneg (by norm_num : (0:ℝ) ≤ 2) hr'
+        linarith
+      exact le_trans this hxi.1
+    · have : ((n i : ℝ) + 1) * ℓ - 2 * (S.separation / 2) ≤ ((n i : ℝ) + 1) * ℓ := by
+        have : 0 ≤ 2 * (S.separation / 2 : ℝ) := by
+          exact mul_nonneg (by norm_num : (0:ℝ) ≤ 2) hr'
+        linarith
+      exact lt_of_lt_of_le hxi.2 this
+
+  -- volume (balls ∩ cube) ≤ volume (balls ∩ inner) + volume (cube \ inner)
+  have hvol_decomp : volume (S.balls ∩ cube) ≤ volume (S.balls ∩ inner) + volume (cube \ inner) := by
+    have h_union_le :
+        volume ((S.balls ∩ inner) ∪ (S.balls ∩ (cube \ inner)))
+          ≤ volume (S.balls ∩ inner) + volume (S.balls ∩ (cube \ inner)) :=
+      MeasureTheory.measure_union_le (μ := (volume : Measure (EuclideanSpace ℝ (Fin d))))
+        (s := S.balls ∩ inner) (t := S.balls ∩ (cube \ inner))
+
+    have h_union_eq : (S.balls ∩ inner) ∪ (S.balls ∩ (cube \ inner)) = S.balls ∩ cube := by
+      ext x
+      constructor
+      · intro hx
+        rcases hx with hx | hx
+        · exact ⟨hx.1, hinner_sub hx.2⟩
+        · exact ⟨hx.1, hx.2.1⟩
+      · intro hx
+        by_cases hxin : x ∈ inner
+        · exact Or.inl ⟨hx.1, hxin⟩
+        · exact Or.inr ⟨hx.1, ⟨hx.2, hxin⟩⟩
+
+    have h1 : volume (S.balls ∩ cube) ≤ volume (S.balls ∩ inner) + volume (S.balls ∩ (cube \ inner)) := by
+      have h := h_union_le
+      rw [h_union_eq] at h
+      exact h
+
+    have h2 : volume (S.balls ∩ (cube \ inner)) ≤ volume (cube \ inner) := by
+      exact measure_mono (Set.inter_subset_right)
+
+    have h3 : volume (S.balls ∩ inner) + volume (S.balls ∩ (cube \ inner))
+        ≤ volume (S.balls ∩ inner) + volume (cube \ inner) := by
+      have h := add_le_add_left h2 (volume (S.balls ∩ inner))
+      simpa [add_comm, add_left_comm, add_assoc] using h
+
+    exact le_trans h1 h3
+
+  -- Density on cube ≤ density on inner scaled + boundary ratio
+  have hlocal_le :
+      S.localDensity cube ≤
+        S.localDensity inner * (volume inner / volume cube) + volume (cube \ inner) / volume cube := by
+    -- unfold localDensity
+    unfold SpherePacking.localDensity
+    -- divide inequality
+    have hdiv : volume (S.balls ∩ cube) / volume cube
+        ≤ (volume (S.balls ∩ inner) + volume (cube \ inner)) / volume cube :=
+      ENNReal.div_le_div_right hvol_decomp (volume cube)
+
+    -- split the division over addition
+    have hdiv_add : (volume (S.balls ∩ inner) + volume (cube \ inner)) / volume cube
+        = volume (S.balls ∩ inner) / volume cube + volume (cube \ inner) / volume cube := by
+      simpa using (ENNReal.add_div (a := volume (S.balls ∩ inner)) (b := volume (cube \ inner)) (c := volume cube))
+
+    -- rewrite inner term
+    have hinner_vol_pos : volume inner ≠ 0 :=
+      (innerHypercube_volume_pos (d := d) (ℓ := ℓ) (r := S.separation / 2) hℓ_large hr hd n).ne'
+    have hinner_vol_ne_top : volume inner ≠ ⊤ :=
+      innerHypercube_volume_ne_top (d := d) (ℓ := ℓ) (r := S.separation / 2) hℓ_large hr.le n
+
+    have hinner_term' :
+        (volume (S.balls ∩ inner) / volume inner) * (volume inner / volume cube)
+          = volume (S.balls ∩ inner) / volume cube := by
+      calc
+        (volume (S.balls ∩ inner) / volume inner) * (volume inner / volume cube)
+            = volume (S.balls ∩ inner) * volume inner / (volume inner * volume cube) :=
+              (ENNReal.mul_div_mul_comm (a := volume (S.balls ∩ inner)) (b := volume inner)
+                (c := volume inner) (d := volume cube)
+                (Or.inl hinner_vol_pos) (Or.inl hinner_vol_ne_top)).symm
+        _ = volume inner * volume (S.balls ∩ inner) / (volume inner * volume cube) := by
+              rw [mul_comm (volume (S.balls ∩ inner)) (volume inner)]
+        _ = volume (S.balls ∩ inner) / volume cube :=
+              ENNReal.mul_div_mul_left (a := volume (S.balls ∩ inner)) (b := volume cube)
+                (c := volume inner) hinner_vol_pos hinner_vol_ne_top
+
+    have hinner_term : volume (S.balls ∩ inner) / volume cube =
+        (volume (S.balls ∩ inner) / volume inner) * (volume inner / volume cube) :=
+      hinner_term'.symm
+
+    -- assemble
+    calc
+      volume (S.balls ∩ cube) / volume cube
+          ≤ (volume (S.balls ∩ inner) + volume (cube \ inner)) / volume cube := hdiv
+      _ = volume (S.balls ∩ inner) / volume cube + volume (cube \ inner) / volume cube := hdiv_add
+      _ = (volume (S.balls ∩ inner) / volume inner) * (volume inner / volume cube)
+            + volume (cube \ inner) / volume cube := by
+            -- rewrite the first summand
+            rw [hinner_term]
+
+  -- Bound inner term by periodic packing density
+  have hinner_le_P : S.localDensity inner * (volume inner / volume cube) ≤ P.density := by
+    simpa [P, inner, cube] using
+      (periodicPackingFromHypercube_density_ge_localDensity_inner (d := d) (S := S)
+        (ℓ := ℓ) (hℓ := hℓ) (n := n) (hd := hd) hℓ_large)
+
+  have hsum : S.localDensity inner * (volume inner / volume cube) + volume (cube \ inner) / volume cube
+      ≤ P.density + volume (cube \ inner) / volume cube := by
+    have h := add_le_add_right hinner_le_P (volume (cube \ inner) / volume cube)
+    simpa [add_comm, add_left_comm, add_assoc] using h
+
+  have hfinal : S.localDensity cube ≤ P.density + volume (cube \ inner) / volume cube :=
+    le_trans hlocal_le hsum
+
+  -- unfold abbreviations in the goal and finish
+  dsimp [cube, inner, P] at hfinal
+  exact hfinal
+
+open scoped ENNReal in
+theorem volume_innerHypercube_eq_ofReal {d : ℕ} {ℓ r : ℝ} (hℓ : 4 * r < ℓ) (n : Fin d → ℤ) :
+    volume (innerHypercube (d := d) ℓ r n) = ENNReal.ofReal ((ℓ - 4 * r) ^ d) := by
+  classical
+  -- Work in the function space via the measurable equivalence `EuclideanSpace.measurableEquiv`.
+  set S : Set (Fin d → ℝ) :=
+      Set.pi Set.univ
+        (fun i : Fin d => Set.Ico ((n i : ℝ) * ℓ + 2 * r) (((n i : ℝ) + 1) * ℓ - 2 * r)) with hS
+  have hpre : innerHypercube (d := d) ℓ r n = (EuclideanSpace.measurableEquiv (Fin d)) ⁻¹' S := by
+    ext x
+    -- `EuclideanSpace.measurableEquiv` is the identity on coordinates.
+    simp [hS, innerHypercube, EuclideanSpace.coe_measurableEquiv, Set.mem_Ico]
+
+  have hmp : MeasurePreserving (EuclideanSpace.measurableEquiv (Fin d)) :=
+    EuclideanSpace.volume_preserving_measurableEquiv (ι := Fin d)
+
+  calc
+    volume (innerHypercube (d := d) ℓ r n) = volume ((EuclideanSpace.measurableEquiv (Fin d)) ⁻¹' S) := by
+      simpa [hpre]
+    _ = volume S := by
+      simpa using
+        (MeasureTheory.MeasurePreserving.measure_preimage_equiv
+          (μa := (volume : Measure (EuclideanSpace ℝ (Fin d))))
+          (μb := (volume : Measure (Fin d → ℝ))) hmp S)
+    _ = ∏ i : Fin d, ENNReal.ofReal
+        ((((n i : ℝ) + 1) * ℓ - 2 * r) - ((n i : ℝ) * ℓ + 2 * r)) := by
+      -- compute volume in the function space
+      simpa [hS] using
+        (Real.volume_pi_Ico
+          (a := fun i : Fin d => (n i : ℝ) * ℓ + 2 * r)
+          (b := fun i : Fin d => ((n i : ℝ) + 1) * ℓ - 2 * r))
+    _ = ENNReal.ofReal ((ℓ - 4 * r) ^ d) := by
+      have hdiff : ∀ i : Fin d,
+          (((n i : ℝ) + 1) * ℓ - 2 * r) - ((n i : ℝ) * ℓ + 2 * r) = ℓ - 4 * r := by
+        intro i
+        ring
+      have hnonneg : 0 ≤ ℓ - 4 * r := by linarith
+      -- simplify the product and convert to `ofReal ((ℓ - 4r) ^ d)`
+      simp [hdiff, Fin.prod_const, ENNReal.ofReal_pow hnonneg]
+
+open scoped ENNReal in
+theorem hypercube_diff_inner_div_hypercube_lt {d : ℕ} (hd : 0 < d) {ℓ r δ : ℝ} (hr : 0 < r) (hδ : 0 < δ) (hδ' : δ < 1)
+    (hℓ : 4 * r < ℓ) (h_ratio : 1 - δ < ((ℓ - 4 * r) / ℓ) ^ d) (n : Fin d → ℤ) :
+    volume (hypercube (d := d) ℓ n \ innerHypercube (d := d) ℓ r n) / volume (hypercube (d := d) ℓ n)
+      < ENNReal.ofReal δ := by
+  classical
+  have hℓpos : 0 < ℓ := by
+    linarith
+  have hℓpow_pos : 0 < ℓ ^ d := by
+    simpa using pow_pos hℓpos d
+  have hsub_nonneg : 0 ≤ (ℓ - 4 * r) ^ d := by
+    have hbase : 0 ≤ ℓ - 4 * r := by
+      exact le_of_lt (sub_pos.mpr hℓ)
+    exact pow_nonneg hbase d
+
+  -- Rewrite the volume of the difference using the standard measure-difference formula.
+  rw [volume_hypercube_diff_inner (d := d) (ℓ := ℓ) (r := r) hℓ hr hd n]
+
+  -- Rewrite volumes of the cube and inner cube using the explicit formulas.
+  rw [volume_hypercube_eq_ofReal (d := d) (ℓ := ℓ) hℓpos n]
+  rw [volume_innerHypercube_eq_ofReal (d := d) (ℓ := ℓ) (r := r) hℓ n]
+
+  -- Convert the ENNReal subtraction of `ofReal`s into `ofReal` of a real subtraction.
+  have hsub : ENNReal.ofReal (ℓ ^ d) - ENNReal.ofReal ((ℓ - 4 * r) ^ d) =
+      ENNReal.ofReal (ℓ ^ d - (ℓ - 4 * r) ^ d) := by
+    simpa using
+      (ENNReal.ofReal_sub (p := ℓ ^ d) (q := (ℓ - 4 * r) ^ d) hsub_nonneg).symm
+  rw [hsub]
+
+  -- Move division inside `ofReal`.
+  rw [← ENNReal.ofReal_div_of_pos (x := ℓ ^ d - (ℓ - 4 * r) ^ d) (y := ℓ ^ d) hℓpow_pos]
+
+  -- Reduce to a real inequality.
+  refine (ENNReal.ofReal_lt_ofReal_iff hδ).2 ?_
+
+  -- Compute the real quotient and compare to `δ` using the hypothesis `h_ratio`.
+  have hℓpow_ne : (ℓ ^ d) ≠ 0 := hℓpow_pos.ne'
+  have hcalc : (ℓ ^ d - (ℓ - 4 * r) ^ d) / (ℓ ^ d) = 1 - ((ℓ - 4 * r) / ℓ) ^ d := by
+    calc
+      (ℓ ^ d - (ℓ - 4 * r) ^ d) / (ℓ ^ d)
+          = (ℓ ^ d) / (ℓ ^ d) - (ℓ - 4 * r) ^ d / (ℓ ^ d) := by
+              simpa [sub_div]
+      _ = 1 - (ℓ - 4 * r) ^ d / (ℓ ^ d) := by
+              simp [hℓpow_ne]
+      _ = 1 - ((ℓ - 4 * r) / ℓ) ^ d := by
+              -- `(a^d)/(b^d) = (a/b)^d`
+              rw [show (ℓ - 4 * r) ^ d / (ℓ ^ d) = ((ℓ - 4 * r) / ℓ) ^ d by
+                simpa using (div_pow (ℓ - 4 * r) ℓ d).symm]
+
+  -- Rearrange the assumption `h_ratio`.
+  have hineq : 1 - ((ℓ - 4 * r) / ℓ) ^ d < δ := by
+    linarith [h_ratio]
+
+  -- Conclude.
+  simpa [hcalc] using hineq
+
+open scoped ENNReal in
+theorem exists_periodic_packing_density_approx {d : ℕ} (S : SpherePacking d) (hd : 0 < d) (ε : ENNReal)
     (hε : 0 < ε) (hε' : ε ≠ ⊤) :
     ∃ P : PeriodicSpherePacking d, S.density ≤ P.density + ε := by
-  -- For the case S.density ≤ ε, any periodic packing works since P.density ≥ 0.
-  by_cases hSmall : S.density ≤ ε
-  · -- Any periodic packing works when S.density ≤ ε
-    let ℓ : ℝ := max 1 (4 * (S.separation / 2) + 1)
-    have hℓ : 0 < ℓ := by positivity
-    let n : Fin d → ℤ := fun _ => 0
-    use periodicPackingFromHypercube S ℓ hℓ n hd
-    calc S.density ≤ ε := hSmall
-      _ ≤ _ + ε := le_add_self
-  · -- S.density > ε, need genuine approximation.
-    push_neg at hSmall
-    have hSle1 : S.density ≤ 1 := SpherePacking.density_le_one S
-    -- Handle the case ε ≥ 1 separately (trivial bound)
-    by_cases hε1 : 1 ≤ ε
-    · -- ε ≥ 1: S.density ≤ 1 ≤ ε ≤ P.density + ε for any P
-      let ℓ : ℝ := max 1 (4 * (S.separation / 2) + 1)
-      have hℓ : 0 < ℓ := by positivity
-      let n : Fin d → ℤ := fun _ => 0
-      use periodicPackingFromHypercube S ℓ hℓ n hd
-      calc S.density ≤ 1 := hSle1
-        _ ≤ ε := hε1
-        _ ≤ (periodicPackingFromHypercube S ℓ hℓ n hd).density + ε := le_add_self
-    · -- ε < 1 and S.density > ε: use the full approximation argument (Junyan's proof)
-      push_neg at hε1
-      -- Strategy (from Junyan's argument):
-      -- 1. Choose ℓ large enough that the inner volume ratio ((ℓ-4r)/ℓ)^d > 1 - ε/3
-      -- 2. Choose R large enough that finiteDensity(R) > S.density - ε/3
-      -- 3. Use pigeonhole to find a hypercube with localDensity ≥ S.density - 2ε/3
-      -- 4. Build periodic packing from that hypercube
-      -- 5. Show its density is ≥ S.density - ε
-      --
-      -- The key technical requirements are:
-      -- - periodicPackingFromHypercube_density_eq: P.density = |centers| × vol(ball) / ℓ^d
-      -- - localDensity_inner_le_centersInHypercube: local density bounds
-      -- - exists_hypercube_high_density: pigeonhole principle
-      -- - exists_ell_inner_volume_ratio_close_to_one: volume ratio convergence
-      --
-      -- For now, we indicate the structure with a sorry at the core calculation.
-      -- The full proof requires careful bookkeeping of the error terms ε/3.
-      --
-      -- Get parameters for the construction
-      have hsep_pos : 0 < S.separation / 2 := half_pos S.separation_pos
-      -- Choose ℓ large enough for volume ratio close to 1
-      -- We need ((ℓ - 4r)/ℓ)^d > 1 - ε/3 (in ℝ), converted to ENNReal
-      -- For simplicity, we use a fixed ℓ for now; the full proof chooses ℓ adaptively
-      let ℓ : ℝ := max 1 (4 * (S.separation / 2) + 1)
-      have hℓ : 0 < ℓ := by positivity
-      have hℓ_large : 4 * (S.separation / 2) < ℓ := by
-        simp only [ℓ]
-        calc 4 * (S.separation / 2) < 4 * (S.separation / 2) + 1 := by linarith
-          _ ≤ max 1 (4 * (S.separation / 2) + 1) := le_max_right _ _
-      -- The full proof would:
-      -- 1. Use exists_large_R_finiteDensity_gt to find R with high finiteDensity
-      -- 2. Use exists_hypercube_high_density to find high-density hypercube n
-      -- 3. Construct periodic packing from that specific n
-      -- For now, we use n = 0 as a placeholder (incorrect but compiles)
-      let n : Fin d → ℤ := fun _ => 0
-      use periodicPackingFromHypercube S ℓ hℓ n hd
-      -- The actual proof requires:
-      -- - Finding the right hypercube using exists_hypercube_high_density
-      -- - Showing the density bound using periodicPackingFromHypercube_density_ge_localDensity_inner
-      -- - Careful tracking of the ε/3 error terms
-      sorry
+  classical
+  by_cases hSε : S.density ≤ ε
+  · -- Trivial case: density already within ε
+    let P : PeriodicSpherePacking d :=
+      periodicPackingFromHypercube (d := d) S 1 (by norm_num) (fun _ => (0 : ℤ)) hd
+    refine ⟨P, ?_⟩
+    calc
+      S.density ≤ ε := hSε
+      _ ≤ P.density + ε := by
+        simpa using (le_add_of_nonneg_left (zero_le P.density))
+  · -- Nontrivial case: ε < S.density
+    have hεS : ε < S.density := lt_of_not_ge hSε
+    have hS_le_one : S.density ≤ 1 := SpherePacking.density_le_one (S := S)
+    have hε_lt_one : ε < 1 := lt_of_lt_of_le hεS hS_le_one
+
+    -- Set δ = ε / 2
+    set δ : ENNReal := ε / 2 with hδ_def
+    have hδ_pos : 0 < δ := by
+      simpa [hδ_def] using
+        (ENNReal.div_pos (ne_of_gt hε) (by simp : (2 : ENNReal) ≠ ⊤))
+    have hδ_ne_top : δ ≠ ⊤ := by
+      simpa [hδ_def] using (ENNReal.div_ne_top hε' (by norm_num))
+    have hδ_le_ε : δ ≤ ε := by
+      simpa [hδ_def] using (ENNReal.half_le_self (a := ε))
+    have hδ_lt_density : δ < S.density := lt_of_le_of_lt hδ_le_ε hεS
+    have hδ_le_density : δ ≤ S.density := le_of_lt hδ_lt_density
+
+    -- Real version δR = δ.toReal
+    set δR : ℝ := δ.toReal with hδR_def
+    have hδR_pos : 0 < δR := by
+      have hδ_lt_top : δ < ⊤ := lt_top_iff_ne_top.mpr hδ_ne_top
+      have : 0 < δ.toReal := (ENNReal.toReal_pos_iff).2 ⟨hδ_pos, hδ_lt_top⟩
+      simpa [hδR_def] using this
+    have hδ_lt_one : δ < 1 := lt_of_le_of_lt hδ_le_ε hε_lt_one
+    have hδR_lt_one : δR < 1 := by
+      have : δ.toReal < (1 : ENNReal).toReal :=
+        (ENNReal.toReal_lt_toReal hδ_ne_top (by simp)).2 hδ_lt_one
+      simpa [hδR_def] using this
+
+    -- Choose ℓ large so that inner volume ratio is > 1 - δR
+    have hr : 0 < (S.separation / 2) := half_pos S.separation_pos
+    obtain ⟨ℓ₀, hℓ₀_pos, hℓ₀_spec⟩ :=
+      exists_ell_inner_volume_ratio_close_to_one (d := d) (r := S.separation / 2) (δ := δR)
+        hr hδR_pos hd
+    let ℓ : ℝ := ℓ₀ + 1
+    have hℓ : 0 < ℓ := by linarith [hℓ₀_pos]
+    have hℓ_gt : ℓ₀ < ℓ := by linarith
+    have hℓ_large : 4 * (S.separation / 2) < ℓ := (hℓ₀_spec ℓ hℓ_gt).1
+    have h_ratio : 1 - δR < ((ℓ - 4 * (S.separation / 2)) / ℓ) ^ d := (hℓ₀_spec ℓ hℓ_gt).2
+
+    -- Pick a hypercube with large local density
+    obtain ⟨n, hn⟩ :=
+      exists_hypercube_localDensity_ge_density_sub (d := d) S hd (ℓ := ℓ) hℓ
+        (ε := δ) hδ_pos hδ_ne_top hδ_lt_density
+
+    -- Let P be the periodic packing induced by this hypercube
+    let P : PeriodicSpherePacking d := periodicPackingFromHypercube (d := d) S ℓ hℓ n hd
+
+    -- Boundary ratio
+    let B : ENNReal :=
+      volume (hypercube (d := d) ℓ n \ innerHypercube (d := d) ℓ (S.separation / 2) n)
+        / volume (hypercube (d := d) ℓ n)
+
+    refine ⟨P, ?_⟩
+
+    -- Upper bound local density by periodic density plus boundary ratio
+    have hlocal_le :
+        S.localDensity (hypercube (d := d) ℓ n) ≤ P.density + B := by
+      -- unfold B
+      simpa [P, B, add_assoc] using
+        (localDensity_hypercube_le_periodicPackingFromHypercube_density_add (d := d) S hd
+          (ℓ := ℓ) hℓ n hℓ_large)
+
+    -- Boundary ratio < δ
+    have hboundary_lt : B < ENNReal.ofReal δR := by
+      simpa [B] using
+        (hypercube_diff_inner_div_hypercube_lt (d := d) hd (ℓ := ℓ) (r := S.separation / 2)
+          (δ := δR) hr hδR_pos hδR_lt_one hℓ_large h_ratio n)
+    have hboundary_lt' : B < δ := by
+      have : ENNReal.ofReal δR = δ := by
+        simpa [hδR_def] using (ENNReal.ofReal_toReal hδ_ne_top)
+      simpa [this] using hboundary_lt
+    have hboundary_le : B ≤ δ := le_of_lt hboundary_lt'
+
+    -- Combine lower and upper bounds on local density
+    have h_density_sub_le : S.density - δ ≤ P.density + B :=
+      le_trans hn hlocal_le
+
+    -- Add δ to both sides, then cancel
+    have hcancel : S.density - δ + δ = S.density := tsub_add_cancel_of_le hδ_le_density
+    have hmain1 : S.density ≤ P.density + B + δ := by
+      have h' : S.density - δ + δ ≤ (P.density + B) + δ :=
+        add_le_add_left h_density_sub_le δ
+      -- reassociate RHS and cancel LHS
+      simpa [add_assoc, hcancel] using h'
+
+    -- Replace B by δ
+    have hmain2 : P.density + B + δ ≤ P.density + δ + δ := by
+      have htmp0 : B + P.density ≤ δ + P.density := add_le_add_left hboundary_le P.density
+      have htmp : P.density + B ≤ P.density + δ := by
+        simpa [add_comm, add_left_comm, add_assoc] using htmp0
+      have htmp' : (P.density + B) + δ ≤ (P.density + δ) + δ :=
+        add_le_add_left htmp δ
+      simpa [add_assoc] using htmp'
+
+    have hδ_add : δ + δ = ε := by
+      simpa [hδ_def, add_assoc] using (ENNReal.add_halves ε)
+
+    -- Finish
+    have : P.density + δ + δ = P.density + ε := by
+      simpa [add_assoc, hδ_add]
+
+    exact le_trans hmain1 (le_trans hmain2 (by simpa [this]))
+
 
 /-! ### The Main Theorem -/
 
